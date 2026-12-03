@@ -112,6 +112,94 @@ types=$(osascript -l JavaScript -e 'ObjC.import("AppKit"); ObjC.deepUnwrap($.NSP
 [[ $types == *org.nspasteboard.ConcealedType* ]] && concealed=yes || concealed="no ($types)"
 check "copy marks concealed" "yes" "$concealed"
 
+# Stash tests keep their stash under $tmp, not in the real $TMPDIR.
+export TMPDIR="$tmp/t/"
+mkdir -p "$TMPDIR"
+now=$(date +%s)
+b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+make_jwt() { # exp
+  printf '%s.%s.%s' "$(printf '{"alg":"none"}' | b64url)" "$(printf '{"exp":%s}' "$1" | b64url)" "c2lnbmF0dXJlLXh5eg"
+}
+
+# Scenario: You stash a secret once and the agent uses it many times
+printf 'clipval1' | pbcopy
+out=$(printf 'ghp_stashed1\n' | "$PB" --stash TOKEN 2>&1)
+[[ $out == "stashed TOKEN: 12 chars, expires "*" (in "[78]h*"m)" ]] && ok=yes || ok="no ($out)"
+check "stash prints only metadata" "yes" "$ok"
+check "stash from stdin keeps clipboard" "clipval1" "$(pbpaste)"
+check "stash file is private" "600" "$(stat -f %Lp "$TMPDIR"pbsecret-"$(id -u)"/TOKEN)"
+out=$("$PB" TOKEN -- sh -c 'echo got $TOKEN' 2>&1)
+check "run uses stash and masks" "got ***" "$out"
+out=$("$PB" TOKEN -- sh -c 'echo again $TOKEN' 2>&1)
+check "stash serves a second run" "again ***" "$out"
+check "run from stash keeps clipboard" "clipval1" "$(pbpaste)"
+
+# --list shows names and expiry, never values
+out=$("$PB" --list 2>&1)
+[[ $out == "TOKEN  expires "*" (in "[78]h*"m)" && $out != *ghp_* ]] && ok=yes || ok="no ($out)"
+check "list shows name and expiry only" "yes" "$ok"
+
+# --forget removes the stash; the run then falls back to the clipboard
+"$PB" --forget TOKEN >/dev/null 2>&1
+printf 'clipval2' | pbcopy
+out=$("$PB" TOKEN -- sh -c 'echo "[$TOKEN]"' 2>&1)
+check "after forget, run uses clipboard" "[***]" "$out"
+check "after forget, clipboard is cleared" "" "$(pbpaste)"
+
+# With stdin not a pipe, --stash takes the clipboard and clears it
+printf 'fromclip99' | pbcopy
+"$PB" --stash CLIP </dev/null >/dev/null 2>&1
+check "stash from clipboard clears it" "" "$(pbpaste)"
+out=$("$PB" CLIP -- sh -c '[ "$CLIP" = fromclip99 ] && echo same' 2>&1)
+check "stash from clipboard holds the value" "same" "$out"
+
+# An expired stash is deleted, and the error says so
+printf 'shortlived1' | "$PB" --stash OLD --ttl 1s >/dev/null 2>&1
+sleep 2
+pbcopy </dev/null
+out=$("$PB" OLD -- echo should-not-run 2>&1); code=$?
+check "expired stash exit code" "2" "$code"
+[[ $out == "pbsecret: clipboard is empty (stash OLD expired at "* ]] && ok=yes || ok="no ($out)"
+check "expired stash message" "yes" "$ok"
+check "expired stash is deleted" "gone" "$([ -e "$TMPDIR"pbsecret-"$(id -u)"/OLD ] && echo there || echo gone)"
+
+# --jwt keeps only the JWT and expires at its exp claim
+jwt=$(make_jwt $((now + 3600)))
+out=$(printf '\xf0\x9f\x93\x8e copied to clipboard\n%s\n' "$jwt" | "$PB" --stash JWT --jwt 2>&1)
+[[ $out == "stashed JWT: ${#jwt} chars, expires "*" (in "[01]h*"m)" ]] && ok=yes || ok="no ($out)"
+check "jwt stash message" "yes" "$ok"
+out=$("$PB" JWT -- sh -c '[ "$JWT" = "$0" ] && echo same' "$jwt" 2>&1)
+check "jwt stash holds only the token" "same" "$out"
+long=$(make_jwt $((now + 86400)))
+out=$(printf '%s' "$long" | "$PB" --stash JWTLONG --jwt 2>&1)
+[[ $out == *"(in 2"[34]"h"*"m)" ]] && ok=yes || ok="no ($out)"
+check "jwt without --ttl expires at exp" "yes" "$ok"
+out=$(printf '%s' "$long" | "$PB" --stash JWTLONG --jwt --ttl 2h 2>&1)
+[[ $out == *"(in "[12]"h"*"m)" ]] && ok=yes || ok="no ($out)"
+check "jwt with a shorter --ttl uses it" "yes" "$ok"
+old=$(make_jwt $((now - 60)))
+printf '%s' "$old" | "$PB" --stash JWT2 --jwt >/dev/null 2>&1
+check "refuses an expired jwt" "2" "$?"
+printf 'no token here' | "$PB" --stash JWT3 --jwt >/dev/null 2>&1
+check "refuses --jwt without a jwt" "2" "$?"
+
+# Non-ASCII is refused before the clipboard is cleared
+printf '\xf0\x9f\x93\x8e %s' "$jwt" | pbcopy
+out=$("$PB" K -- echo should-not-run 2>&1); code=$?
+check "non-ascii exit code" "2" "$code"
+[[ $out == *"non-ASCII"*"--jwt"* ]] && ok=yes || ok="no ($out)"
+check "non-ascii message suggests --jwt" "yes" "$ok"
+check "non-ascii keeps clipboard" "1" "$(pbpaste | grep -c "$jwt")"
+
+# Surrounding whitespace is stripped
+printf '  abcd1234 \n\n' | pbcopy
+out=$("$PB" K -- sh -c 'echo "[$K]"' 2>&1)
+check "strips surrounding whitespace" "[***]" "$out"
+
+# Bad --ttl is refused
+printf 'abcd1234' | "$PB" --stash T --ttl soon >/dev/null 2>&1
+check "refuses bad ttl" "2" "$?"
+
 rm -rf "$tmp"
 echo "--- $fails failure(s)"
 exit $fails
