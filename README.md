@@ -36,8 +36,8 @@ pbsecret --forget MARMOT_TOKEN  # delete it now
 | `pbsecret --list` | the stash | names and expiry times |
 | `pbsecret --forget NAME` | | deletes the stash `NAME` |
 
-- `--ttl` is a number and `s`, `m`, `h` or `d`. The default is `8h`.
-- `--jwt` keeps only the JWT from the input (so `komodo jwt`-style output with extra text works) and expires the stash at the JWT's `exp` claim, or at `--ttl` if that is sooner. It refuses input with no JWT, more than one, no `exp`, or an `exp` in the past.
+- `--ttl` is a number and `s`, `m`, `h` or `d`. The default is `8h`, except with `--jwt`.
+- `--jwt` keeps only the JWT from the input (so `komodo jwt`-style output with extra text works) and expires the stash at the JWT's `exp` claim. With `--ttl` too, it expires at whichever comes first. It refuses input with no JWT, more than one, no `exp`, or an `exp` in the past.
 
 ## Install
 

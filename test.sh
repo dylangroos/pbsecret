@@ -170,6 +170,13 @@ out=$(printf '\xf0\x9f\x93\x8e copied to clipboard\n%s\n' "$jwt" | "$PB" --stash
 check "jwt stash message" "yes" "$ok"
 out=$("$PB" JWT -- sh -c '[ "$JWT" = "$0" ] && echo same' "$jwt" 2>&1)
 check "jwt stash holds only the token" "same" "$out"
+long=$(make_jwt $((now + 86400)))
+out=$(printf '%s' "$long" | "$PB" --stash JWTLONG --jwt 2>&1)
+[[ $out == *"(in 2"[34]"h"*"m)" ]] && ok=yes || ok="no ($out)"
+check "jwt without --ttl expires at exp" "yes" "$ok"
+out=$(printf '%s' "$long" | "$PB" --stash JWTLONG --jwt --ttl 2h 2>&1)
+[[ $out == *"(in "[12]"h"*"m)" ]] && ok=yes || ok="no ($out)"
+check "jwt with a shorter --ttl uses it" "yes" "$ok"
 old=$(make_jwt $((now - 60)))
 printf '%s' "$old" | "$PB" --stash JWT2 --jwt >/dev/null 2>&1
 check "refuses an expired jwt" "2" "$?"
