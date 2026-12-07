@@ -200,6 +200,22 @@ check "strips surrounding whitespace" "[***]" "$out"
 printf 'abcd1234' | "$PB" --stash T --ttl soon >/dev/null 2>&1
 check "refuses bad ttl" "2" "$?"
 
+# Scenario: --install links the script and the skill for each agent that is set up
+h="$tmp/home"; mkdir -p "$h/.claude"
+repo=$(cd "$(dirname "$PB")" && pwd -P)
+inst() { env -u CLAUDE_CONFIG_DIR -u CODEX_HOME HOME="$h" PATH="$h/.local/bin:$PATH" "$PB" --install; }
+inst >/dev/null; code=$?
+check "install exit code" "0" "$code"
+check "install links script" "$repo/pbsecret" "$(readlink "$h/.local/bin/pbsecret")"
+check "install links claude skill" "$repo/skills/pbsecret" "$(readlink "$h/.claude/skills/pbsecret")"
+check "install skips missing codex" "no" "$([ -e "$h/.codex" ] && echo yes || echo no)"
+inst >/dev/null
+check "install runs twice" "0" "$?"
+rm "$h/.local/bin/pbsecret"; echo keep > "$h/.local/bin/pbsecret"
+inst >/dev/null 2>&1
+check "install keeps a real file" "2" "$?"
+check "install did not overwrite" "keep" "$(cat "$h/.local/bin/pbsecret")"
+
 rm -rf "$tmp"
 echo "--- $fails failure(s)"
 exit $fails
