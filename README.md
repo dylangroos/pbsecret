@@ -20,21 +20,12 @@ gh auth token | pbsecret --stash GITHUB_TOKEN
 
 ```sh
 git clone https://github.com/dylangroos/pbsecret.git
-ln -s "$PWD/pbsecret/pbsecret" ~/.local/bin/pbsecret
+./pbsecret/pbsecret --install
 ```
 
-macOS only.
+This links `pbsecret` into `~/.local/bin` and adds the [pbsecret skill](skills/pbsecret/SKILL.md) to Claude Code and Codex, so your agent knows when and how to use it. `git pull` updates both. macOS only.
 
-## Tell your agent
-
-Add to `~/.claude/CLAUDE.md` or `AGENTS.md`:
-
-```markdown
-# Secrets
-- Never ask me to paste a secret into chat, and never print one. When a command needs a secret, ask me to copy it, then run `pbsecret NAME -- <cmd>`.
-- For many commands, ask me to run `! <cmd that prints it> | pbsecret --stash NAME`, then use `pbsecret NAME -- <cmd>`.
-- To hand me a secret, run `<cmd> | pbsecret --copy` and tell me it is on my clipboard.
-```
+Other agents: point them at [`skills/pbsecret/SKILL.md`](skills/pbsecret/SKILL.md).
 
 ## Limits
 
