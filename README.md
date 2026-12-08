@@ -3,7 +3,7 @@
 Pipe secrets to your coding agent without them ending up in the transcript.
 
 ```sh
-# You copy a token. The agent runs:
+# The agent runs this, then you copy a token:
 pbsecret GITHUB_TOKEN -- gh api user
 # The command gets $GITHUB_TOKEN. The output shows *** instead. The clipboard is cleared.
 
@@ -16,7 +16,7 @@ gh auth token | pbsecret --stash GITHUB_TOKEN
 
 `pbsecret --list` shows what is stashed. `pbsecret --forget NAME` deletes it.
 
-Several agents at once? If another agent replaces a secret on your clipboard before you paste it, `pbsecret --copy 3b2cb8` puts it back. No agent reads a secret that was handed to you, and an expired stash never falls back to whatever is on the clipboard.
+Several agents at once? Each one waits its turn for your next copy, and a notification tells you what to copy. If another agent replaces a secret on your clipboard before you paste it, `pbsecret --copy 3b2cb8` puts it back.
 
 ## Install
 
