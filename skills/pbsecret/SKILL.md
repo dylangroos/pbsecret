@@ -10,14 +10,17 @@ A secret must never appear in this conversation: not in a message, not on a comm
 ## Use a secret in a command
 
 1. Never ask the user to paste a secret into chat. If they paste one anyway, tell them to rotate it.
-2. Ask the user to copy the secret to their clipboard. Say which secret you need.
-3. Run the command through pbsecret:
+2. Tell the user which secret to copy. Then run the command right away, in the same turn. Do not wait for them to say they copied it.
 
    ```sh
    pbsecret GITHUB_TOKEN -- gh api user
    ```
 
-   pbsecret sets `$GITHUB_TOKEN` for that one command, prints `***` wherever the value appears in its output, and clears the clipboard.
+3. pbsecret waits up to 90 seconds for the user's next copy, and shows them a notification: "Copy GITHUB_TOKEN now". It ignores whatever was on the clipboard before it started, so a secret the user copied earlier does not count: they copy it again. When the copy arrives, pbsecret sets `$GITHUB_TOKEN` for that one command, prints `***` wherever the value appears in its output, and clears the clipboard.
+
+When several agents wait at the same time, they take turns, oldest first. Each copy goes to exactly one of them. A secret that another agent handed to the user with `--copy` never counts.
+
+If your shell tool times out in less than 90 seconds, wait less: `PBSECRET_WAIT=50 pbsecret NAME -- <cmd>`.
 
 `$NAME` exists only inside the command, not in your shell. Your shell expands `"$NAME"` on the pbsecret line itself to an empty string. When the command needs `$NAME` in its arguments, wrap it in `sh -c` with single quotes:
 
@@ -47,10 +50,10 @@ Then run `pbsecret NAME -- <cmd>` as often as you need. A stash expires after 8 
 Pipe it straight into pbsecret. Never print it first.
 
 ```sh
-openssl rand -hex 32 | pbsecret --copy
+openssl rand -hex 32 | pbsecret --copy      # prints "copied 64 bytes as 3b2cb8"
 ```
 
-Then tell the user it is on their clipboard.
+Then tell the user it is on their clipboard, and give them the ID. If another agent replaces the clipboard before they paste, `pbsecret --copy 3b2cb8` puts it back. A copy lasts 8 hours. Once the user has pasted it, run `pbsecret --forget 3b2cb8` to delete the copy.
 
 ## Rules for the output
 
@@ -64,10 +67,12 @@ These checks run before pbsecret clears the clipboard, so the user does not need
 
 | Message | Do |
 |---|---|
-| `clipboard is empty` | Ask the user to copy the secret. |
+| `nothing copied within …` | Ask the user to be ready to copy NAME, then run the command again. |
+| `clipboard is empty` (from `--stash`) | Ask the user to copy the secret, then stash it again. |
 | `too short to mask` | The value has no line of 4+ characters. Ask the user to check what they copied. |
 | `non-ASCII or control characters` | The user copied extra text. Ask them to copy only the secret. For a JWT, use `--stash NAME --jwt`. |
 | `invalid variable name` / `refusing to set` | Pick another name. `PATH`, `IFS`, `DYLD_*` and `LD_*` are not allowed. |
 | `no JWT`, `more than one JWT`, `no exp claim`, `expired` | Ask the user for a fresh token, or drop `--jwt`. |
+| `stash NAME expired` | Ask the user to stash it again. Do not run `--forget` yourself to make pbsecret read the clipboard. |
 | `command not found` (exit 127) | Fix the command. |
 | `pbsecret: command not found` | pbsecret is not installed. Tell the user: `git clone https://github.com/dylangroos/pbsecret.git && ./pbsecret/pbsecret --install`. |
