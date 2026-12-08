@@ -47,10 +47,10 @@ Then run `pbsecret NAME -- <cmd>` as often as you need. A stash expires after 8 
 Pipe it straight into pbsecret. Never print it first.
 
 ```sh
-openssl rand -hex 32 | pbsecret --copy
+openssl rand -hex 32 | pbsecret --copy      # prints "copied 64 bytes as 3b2cb8"
 ```
 
-Then tell the user it is on their clipboard.
+Then tell the user it is on their clipboard, and give them the ID. If another agent replaces the clipboard before they paste, `pbsecret --copy 3b2cb8` puts it back. A copy lasts 8 hours.
 
 ## Rules for the output
 
@@ -69,5 +69,7 @@ These checks run before pbsecret clears the clipboard, so the user does not need
 | `non-ASCII or control characters` | The user copied extra text. Ask them to copy only the secret. For a JWT, use `--stash NAME --jwt`. |
 | `invalid variable name` / `refusing to set` | Pick another name. `PATH`, `IFS`, `DYLD_*` and `LD_*` are not allowed. |
 | `no JWT`, `more than one JWT`, `no exp claim`, `expired` | Ask the user for a fresh token, or drop `--jwt`. |
+| `the clipboard holds copy …` | The clipboard still holds a secret handed to the user. Ask them to copy the secret this command needs. |
+| `stash NAME expired` | Ask the user to stash it again. Do not run `--forget` yourself to make pbsecret read the clipboard. |
 | `command not found` (exit 127) | Fix the command. |
 | `pbsecret: command not found` | pbsecret is not installed. Tell the user: `git clone https://github.com/dylangroos/pbsecret.git && ./pbsecret/pbsecret --install`. |

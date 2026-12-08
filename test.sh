@@ -106,7 +106,8 @@ check "masks secret split across writes" "x *** y" "$out"
 
 # Scenario: Agent hands a generated secret to the user
 out=$(echo s3cr3t | "$PB" --copy)
-check "copy message" "copied 6 bytes" "$out"
+[[ $out =~ ^copied\ 6\ bytes\ as\ ([0-9a-f]{6})$ ]] && id=${BASH_REMATCH[1]} || id=""
+check "copy message has an ID" "yes" "$([ -n "$id" ] && echo yes || echo "no ($out)")"
 check "copy clipboard" "s3cr3t" "$(pbpaste)"
 types=$(osascript -l JavaScript -e 'ObjC.import("AppKit"); ObjC.deepUnwrap($.NSPasteboard.generalPasteboard.types).join(" ")')
 [[ $types == *org.nspasteboard.ConcealedType* ]] && concealed=yes || concealed="no ($types)"
@@ -153,15 +154,21 @@ check "stash from clipboard clears it" "" "$(pbpaste)"
 out=$("$PB" CLIP -- sh -c '[ "$CLIP" = fromclip99 ] && echo same' 2>&1)
 check "stash from clipboard holds the value" "same" "$out"
 
-# An expired stash is deleted, and the error says so
+# An expired stash does not fall back to the clipboard, which may hold a secret for something else
 printf 'shortlived1' | "$PB" --stash OLD --ttl 1s >/dev/null 2>&1
 sleep 2
-pbcopy </dev/null
+printf 'otherwork99' | pbcopy
 out=$("$PB" OLD -- echo should-not-run 2>&1); code=$?
 check "expired stash exit code" "2" "$code"
-[[ $out == "pbsecret: clipboard is empty (stash OLD expired at "* ]] && ok=yes || ok="no ($out)"
+[[ $out == "pbsecret: stash OLD expired at "* ]] && ok=yes || ok="no ($out)"
 check "expired stash message" "yes" "$ok"
-check "expired stash is deleted" "gone" "$([ -e "$TMPDIR"pbsecret-"$(id -u)"/OLD ] && echo there || echo gone)"
+check "expired stash keeps clipboard" "otherwork99" "$(pbpaste)"
+check "expired stash drops the value" "no" "$(grep -q shortlived1 "$TMPDIR"pbsecret-"$(id -u)"/OLD 2>/dev/null && echo yes || echo no)"
+out=$("$PB" OLD -- echo should-not-run 2>&1); code=$?
+check "expired stash refuses again" "2" "$code"
+"$PB" --forget OLD >/dev/null
+out=$("$PB" OLD -- sh -c 'echo "[$OLD]"' 2>&1)
+check "forget lets the clipboard in" "[***]" "$out"
 
 # --jwt keeps only the JWT and expires at its exp claim
 jwt=$(make_jwt $((now + 3600)))
@@ -199,6 +206,25 @@ check "strips surrounding whitespace" "[***]" "$out"
 # Bad --ttl is refused
 printf 'abcd1234' | "$PB" --stash T --ttl soon >/dev/null 2>&1
 check "refuses bad ttl" "2" "$?"
+
+# Scenario: another agent replaces a copied secret before the user pastes it
+out=$(printf 'gener4ted' | "$PB" --copy); id=${out##* }
+printf 'replaced!' | pbcopy
+out=$("$PB" --copy "$id")
+check "copy ID message" "put copy $id back on the clipboard" "$out"
+check "copy ID restores the value" "gener4ted" "$(pbpaste)"
+check "list shows the copy" "yes" "$("$PB" --list | grep -q "^copy $id  expires" && echo yes || echo no)"
+"$PB" --copy 000000 >/dev/null 2>&1
+check "unknown copy ID" "2" "$?"
+
+# Scenario: no agent reads back a secret that was handed to the user
+out=$("$PB" K -- echo should-not-run 2>&1); code=$?
+check "stamped clipboard exit code" "2" "$code"
+check "stamped clipboard message" "pbsecret: the clipboard holds copy $id, a secret handed to the user; copy the secret this command needs" "$out"
+check "stamped clipboard is kept" "gener4ted" "$(pbpaste)"
+printf 'plaincopy1' | pbcopy
+out=$("$PB" K -- sh -c 'echo "[$K]"' 2>&1)
+check "a plain copy is read" "[***]" "$out"
 
 # Scenario: --install links the script and the skill for each agent that is set up
 h="$tmp/home"; mkdir -p "$h/.claude"
