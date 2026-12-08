@@ -50,7 +50,7 @@ Pipe it straight into pbsecret. Never print it first.
 openssl rand -hex 32 | pbsecret --copy      # prints "copied 64 bytes as 3b2cb8"
 ```
 
-Then tell the user it is on their clipboard, and give them the ID. If another agent replaces the clipboard before they paste, `pbsecret --copy 3b2cb8` puts it back. A copy lasts 8 hours.
+Then tell the user it is on their clipboard, and give them the ID. If another agent replaces the clipboard before they paste, `pbsecret --copy 3b2cb8` puts it back. A copy lasts 8 hours. Once the user has pasted it, run `pbsecret --forget 3b2cb8` to delete the copy.
 
 ## Rules for the output
 

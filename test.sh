@@ -6,6 +6,8 @@ saved=$(pbpaste; printf x)
 saved=${saved%x}
 trap 'printf "%s" "$saved" | pbcopy' EXIT
 tmp=$(mktemp -d)
+# A private stash, so the run neither reads nor leaves anything in the real one.
+export TMPDIR=$tmp/
 
 fails=0
 check() { # name expected actual
@@ -216,6 +218,11 @@ check "copy ID restores the value" "gener4ted" "$(pbpaste)"
 check "list shows the copy" "yes" "$("$PB" --list | grep -q "^copy $id  expires" && echo yes || echo no)"
 "$PB" --copy 000000 >/dev/null 2>&1
 check "unknown copy ID" "2" "$?"
+out=$(printf 'throwaway1' | "$PB" --copy); fid=${out##* }
+check "forget a copy" "forgot copy $fid" "$("$PB" --forget "$fid")"
+"$PB" --copy "$fid" >/dev/null 2>&1
+check "forgotten copy is gone" "2" "$?"
+printf 'gener4ted' | pbcopy; "$PB" --copy "$id" >/dev/null
 
 # Scenario: no agent reads back a secret that was handed to the user
 out=$("$PB" K -- echo should-not-run 2>&1); code=$?
