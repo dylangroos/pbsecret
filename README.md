@@ -28,7 +28,3 @@ git clone https://github.com/dylangroos/pbsecret.git
 This links `pbsecret` into `~/.local/bin` and adds the [pbsecret skill](skills/pbsecret/SKILL.md) to Claude Code and Codex, so your agent knows when and how to use it. `git pull` updates both. macOS only.
 
 Other agents: point them at [`skills/pbsecret/SKILL.md`](skills/pbsecret/SKILL.md).
-
-## Limits
-
-This stops accidental leaks, not a hostile agent. Anything that can run `pbpaste` or read your files can read the secret. Masking catches exact matches only.
